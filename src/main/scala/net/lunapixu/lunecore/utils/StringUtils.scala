@@ -9,10 +9,6 @@ import org.bukkit.plugin.Plugin
 import org.bukkit.Bukkit
 
 object StringUtils:
-  extension [T](value: T)
-    private def mapIf(b: Boolean)(f: T => T): T = if b then f(value) else value
-    private def mapUnless(b: Boolean)(f: T => T) = mapIf(!b)(f)
-
   def componentToPlainString(component: Component): String =
     stripLegacyTokens(PlainTextComponentSerializer.plainText.serialize(component))
 
@@ -25,10 +21,12 @@ object StringUtils:
   ): (applied: Boolean, string: String) = (acc.applied, name) match
     case (true, _)              => acc
     case (_, chatty @ "Chatty") =>
-      acc.mapIf(plugins.exists(_.getName == chatty)) { a => (true, chattyToMiniMessage(a.string)) }
-    case (_, essentials @ "EssentialsChat") => acc.mapIf(plugins.exists(_.getName == essentials)) {
-        a => (true, extendedLegacyToMiniMessage(a.string))
-      }
+      if plugins.exists { _.getName == chatty } then (true, chattyToMiniMessage(acc.string))
+      else acc
+    case (_, essentials @ "EssentialsChat") =>
+      if plugins.exists { _.getName == essentials } then
+        (true, extendedLegacyToMiniMessage(acc.string))
+      else acc
     case _ => acc
 
   def stringToMiniMessage(string: String): String =
@@ -40,7 +38,9 @@ object StringUtils:
       .foldLeft[(applied: Boolean, string: String)]((false, string)) { (acc, name) =>
         applyFormatByPluginName(acc, name, enabledChatPlugins)
       }
-    results.string.mapUnless(results.applied) { _ => legacyToMiniMessage(string) }
+    results.applied match
+      case true  => results.string
+      case false => legacyToMiniMessage(string)
 
   private def escapeFormatByPluginName(
     acc: (applied: Boolean, string: String),
@@ -49,10 +49,11 @@ object StringUtils:
   ): (applied: Boolean, string: String) = (acc.applied, name) match
     case (true, _)              => acc
     case (_, chatty @ "Chatty") =>
-      acc.mapIf(plugins.exists(_.getName == chatty)) { a => (true, escapeChattyFormat(a.string)) }
-    case (_, essentials @ "EssentialsChat") => acc.mapIf(plugins.exists(_.getName == essentials)) {
-        a => (true, escapeExtendedLegacyTokens(a.string))
-      }
+      if plugins.exists { _.getName == chatty } then (true, escapeChattyFormat(acc.string)) else acc
+    case (_, essentials @ "EssentialsChat") =>
+      if plugins.exists { _.getName == essentials } then
+        (true, escapeExtendedLegacyTokens(acc.string))
+      else acc
     case _ => acc
 
   def escapeExtraFormats(string: String): String =
@@ -64,7 +65,9 @@ object StringUtils:
       .foldLeft[(applied: Boolean, string: String)]((false, string)) { (acc, name) =>
         escapeFormatByPluginName(acc, name, enabledChatPlugins)
       }
-    results.string.mapUnless(results.applied) { _ => escapeLegacyTokens(string) }
+    results.applied match
+      case true  => results.string
+      case false => escapeLegacyTokens(string)
 
   def escapeToken(token: String): String = s"${token.apply(0)}\\\\${token.drop(1)}"
 

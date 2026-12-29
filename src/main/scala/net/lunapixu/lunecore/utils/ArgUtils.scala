@@ -7,6 +7,6 @@ import org.bukkit.entity.Player
 import scala.util.Try
 
 object ArgUtils:
-  def tryGetPlayerArg(ctx: CommandContext[CommandSourceStack]): Option[Player] = Try(
-    ctx.getArgument("player", classOf[PlayerSelectorArgumentResolver]).resolve(ctx.getSource).get(0)
+  def tryGetPlayerArg(ctx: CommandContext[CommandSourceStack], argName: String = "player"): Option[Player] = Try(
+    ctx.getArgument(argName, classOf[PlayerSelectorArgumentResolver]).resolve(ctx.getSource).get(0)
   ).toOption

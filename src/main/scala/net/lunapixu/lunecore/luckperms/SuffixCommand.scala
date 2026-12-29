@@ -7,28 +7,30 @@ import io.papermc.paper.command.brigadier.{CommandSourceStack, Commands}
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes
 import java.util.concurrent.TimeUnit
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.minimessage.MiniMessage
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.kyori.adventure.text.Component
 import net.luckperms.api.model.user.UserManager
-import net.luckperms.api.node.types.SuffixNode
 import net.luckperms.api.LuckPermsProvider
 import net.lunapixu.lunecore.{LuneCommandContext, LuneCore}
+import net.lunapixu.lunecore.luckperms.SuffixModifiedEvent
 import net.lunapixu.lunecore.utils.{ArgUtils, StringUtils}
 import org.bukkit.configuration.file.FileConfiguration
 import org.bukkit.entity.Player
 import scala.util.Try
 
-class SuffixCommand(plugin: LuneCore) extends ModifiesMeta("suffix"):
+class SuffixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Suffix):
   def createCommand: LiteralArgumentBuilder[CommandSourceStack] = Commands
-    .literal(s"set${getMetaType}")
-    .requires { _.getSender.hasPermission(s"lunecore.set${getMetaType}") }.`then`(suffixSubCommand)
-    .`then`(
+    .literal(s"set${getMetaTypeLiteral.toLowerCase}")
+    .requires { _.getSender.hasPermission(s"lunecore.set${getMetaTypeLiteral.toLowerCase}") }
+    .`then`(suffixSubCommand).`then`(
       Commands.argument("player", ArgumentTypes.player).requires {
-        _.getSender.hasPermission(s"lunecore.set${getMetaType}.other")
+        _.getSender.hasPermission(s"lunecore.set${getMetaTypeLiteral.toLowerCase}.other")
       }.`then`(suffixSubCommand)
     )
 
   private def suffixSubCommand: RequiredArgumentBuilder[CommandSourceStack, String] = Commands
-    .argument(getMetaType, StringArgumentType.string).executes { ctx =>
+    .argument(getMetaTypeLiteral.toLowerCase, StringArgumentType.string).executes { ctx =>
       setSuffix(ctx, ArgUtils.tryGetPlayerArg(ctx))
     }
 
@@ -36,22 +38,23 @@ class SuffixCommand(plugin: LuneCore) extends ModifiesMeta("suffix"):
     given config: FileConfiguration = plugin.getConfig()
     val context = LuneCommandContext(ctx)
 
-    val commandOutput: Either[String, Option[MetaModifiedEvent]] =
+    val commandOutput: Either[String, Option[SuffixModifiedEvent]] =
       for
         targetPlayer <- target.fold(context.executorAsPlayer) { p => Some(p) }.filter { _.isOnline }
           .toRight("Target is not an online player.")
-        suffixStr <- Option(ctx.getArgument(getMetaType, classOf[String])).filter { _.length > 0 }
-          .map { s => guardFromFormatting(s, getMetaType, context) }
-          .toRight(s"${getMetaType.capitalize} cannot be empty.")
+        suffixStr <- Option(ctx.getArgument(getMetaTypeLiteral.toLowerCase, classOf[String]))
+          .filter { _.length > 0 }.map { s => guardFromFormatting(s, context) }
+          .toRight(s"${getMetaTypeLiteral} cannot be empty.")
       yield
         given userManager: UserManager = LuckPermsProvider.get.getUserManager
         Try(
-          updateUserMeta(
-            userManager.loadUser(targetPlayer.getUniqueId),
-            suffixStr,
-            SuffixNode.builder
-          ).orTimeout(timeoutSecs, TimeUnit.SECONDS).get
-        ).toOption
+          updateUserMeta(userManager.loadUser(targetPlayer.getUniqueId), suffixStr)
+            .orTimeout(timeoutSecs, TimeUnit.SECONDS).get
+        ).toOption.flatMap {
+          _ match
+            case s: SuffixModifiedEvent => Some(s)
+            case _                      => None
+        }
 
     commandOutput match
       case Left(error) =>
@@ -59,7 +62,8 @@ class SuffixCommand(plugin: LuneCore) extends ModifiesMeta("suffix"):
         0
       case Right(eventOption) => eventOption.fold {
           val message = context.sender.sendMessage(Component.text(
-            s"A major error occurred when trying to edit ${getMetaType}. Please contact an admin.",
+            s"A major error occurred when trying to edit ${getMetaTypeLiteral
+                .toLowerCase}. Please contact an admin.",
             NamedTextColor.RED
           ))
           0
@@ -71,3 +75,21 @@ class SuffixCommand(plugin: LuneCore) extends ModifiesMeta("suffix"):
             plugin.getLogger.info(StringUtils.componentToPlainString(message))
           1
         }
+
+  protected def makeUpdatedMetaComponent(event: SuffixModifiedEvent): Component =
+    val plainText = PlainTextComponentSerializer.plainText
+    val mm = MiniMessage.miniMessage
+    val oldNode = event.getOldNode
+    val formerly = oldNode.node.fold("") { node =>
+      s"\n  <grey><i>Was (</i></grey><formernode><grey><i>)."
+    }
+    // If this is a user's first time updating their meta, try to recover the old node text from raw data since cache will be non-existent
+    val clipboardFormer = oldNode.rawString.fold(oldNode.node.fold("") { n =>
+      s"\"${n.getMetaValue.strip}\""
+    }) { str => s"\"${str}\"" }
+    event.getUserAsPlayer.displayName.append(mm.deserialize(
+      s" <gold>has had their ${getMetaTypeLiteral
+          .toLowerCase} updated to (</gold><newnode><gold>)!${formerly}",
+      newNodeResolver(Some(event.getNewNode.node)),
+      oldNodeResolver(event.getOldNode.node, clipboardFormer)
+    ))

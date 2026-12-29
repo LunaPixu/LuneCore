@@ -4,7 +4,7 @@ lazy val root = (project in file("."))
   .settings(
     name := "LuneCore",
     organization := "net.lunapixu",
-    version := "0.2.0",
+    version := "0.3.0-SNAPSHOT",
     artifactName := { (sv: ScalaVersion, module: ModuleID, artifact: Artifact) =>
       artifact.name + '-' + module.revision + '.' + artifact.extension
     },
