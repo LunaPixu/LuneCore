@@ -81,7 +81,7 @@ class SuffixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Suffix):
     val mm = MiniMessage.miniMessage
     val oldNode = event.getOldNode
     val formerly = oldNode.node.fold("") { node =>
-      s"\n  <grey><i>Was (</i></grey><formernode><grey><i>)."
+      s"\n  <grey><i>Was (<reset><formernode><grey><i>)."
     }
     // If this is a user's first time updating their meta, try to recover the old node text from raw data since cache will be non-existent
     val clipboardFormer = oldNode.rawString.fold(oldNode.node.fold("") { n =>
