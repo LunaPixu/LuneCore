@@ -63,16 +63,7 @@ abstract class ModifiesMeta(private val metaType: MetaType):
       val oldCacheQuery = userMetadata.queryMetaValue(cacheKey)
       val (oldCache, oldCacheNode) = (Option(oldCacheQuery.result), Option(oldCacheQuery.node))
 
-      // This is technically an error, but I struggle to see how I can do this more cleanly
-      val (oldNode, event)
-        : (Option[PrefixNode] | Option[SuffixNode], PrefixModifiedEvent | SuffixModifiedEvent) =
-        metaNode match
-          case p: PrefixNode =>
-            val n = Option(userMetadata.queryPrefix.node)
-            (n, PrefixModifiedEvent(user, (oldCache, n), (metaStr, p)))
-          case s: SuffixNode =>
-            val n = Option(userMetadata.querySuffix.node)
-            (n, SuffixModifiedEvent(user, (oldCache, n), (metaStr, s)))
+      val (oldNode, event) = buildMetaEventWrapper(metaNode, user, metaStr, oldCache)
 
       oldNode.foreach { n => user.data.remove(n) }
       user.data.add(metaNode)
@@ -83,6 +74,21 @@ abstract class ModifiesMeta(private val metaType: MetaType):
       // Return an event to indicate the update has gone through. The child class will then fire this event for other plugins to listen on.
       event
     }
+
+  private def buildMetaEventWrapper(
+    metaNode: PrefixNode | SuffixNode,
+    user: User,
+    metaStr: String,
+    oldStr: Option[String]
+  ): (oldNode: Option[PrefixNode] | Option[SuffixNode], event: PrefixModifiedEvent | SuffixModifiedEvent) =
+    val userMetadata = user.getCachedData.getMetaData
+    metaNode match
+      case prefix: PrefixNode =>
+        val oldNode = Option(userMetadata.queryPrefix.node)
+        (oldNode, PrefixModifiedEvent(user, (oldStr, oldNode), (metaStr, prefix)))
+      case suffix: SuffixNode =>
+        val oldNode = Option(userMetadata.querySuffix.node)
+        (oldNode, SuffixModifiedEvent(user, (oldStr, oldNode), (metaStr, suffix)))
 
   protected def newNodeResolver(node: Option[PrefixNode | SuffixNode]) = Placeholder.component(
     "newnode",
