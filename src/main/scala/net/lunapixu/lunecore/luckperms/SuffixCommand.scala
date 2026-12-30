@@ -5,7 +5,6 @@ import com.mojang.brigadier.builder.{LiteralArgumentBuilder, RequiredArgumentBui
 import com.mojang.brigadier.context.CommandContext
 import io.papermc.paper.command.brigadier.{CommandSourceStack, Commands}
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes
-import java.util.concurrent.TimeUnit
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
@@ -43,14 +42,11 @@ class SuffixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Suffix):
         targetPlayer <- target.fold(context.executorAsPlayer) { p => Some(p) }.filter { _.isOnline }
           .toRight("Target is not an online player.")
         suffixStr <- Option(ctx.getArgument(getMetaTypeLiteral.toLowerCase, classOf[String]))
-          .filter { _.length > 0 }.map { s => guardFromFormatting(s, context) }
+          .filter { _.strip.length > 0 }.map { s => guardFromFormatting(s, context) }
           .toRight(s"${getMetaTypeLiteral} cannot be empty.")
       yield
         given userManager: UserManager = LuckPermsProvider.get.getUserManager
-        Try(
-          updateUserMeta(userManager.loadUser(targetPlayer.getUniqueId), suffixStr)
-            .orTimeout(timeoutSecs, TimeUnit.SECONDS).get
-        ).toOption.flatMap {
+        tryUpdateUserMeta(targetPlayer, suffixStr).flatMap {
           _ match
             case s: SuffixModifiedEvent => Some(s)
             case _                      => None

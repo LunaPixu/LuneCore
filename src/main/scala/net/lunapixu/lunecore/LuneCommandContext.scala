@@ -5,10 +5,10 @@ import io.papermc.paper.command.brigadier.CommandSourceStack
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.kyori.adventure.text.Component
+import net.lunapixu.lunecore.utils.StringUtils
 import org.bukkit.command.CommandSender
 import org.bukkit.configuration.file.FileConfiguration
 import org.bukkit.entity.{Entity, Player}
-import net.lunapixu.lunecore.utils.StringUtils
 
 class LuneCommandContext(private val ctx: CommandContext[CommandSourceStack]):
   val sender: CommandSender = ctx.getSource.getSender

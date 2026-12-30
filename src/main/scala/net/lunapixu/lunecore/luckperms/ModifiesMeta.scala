@@ -11,6 +11,7 @@ import net.lunapixu.lunecore.luckperms.{PrefixModifiedEvent, SuffixModifiedEvent
 import net.lunapixu.lunecore.utils.StringUtils
 import net.lunapixu.lunecore.LuneCommandContext
 import org.bukkit.configuration.file.FileConfiguration
+import org.bukkit.entity.Player
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
@@ -34,7 +35,14 @@ abstract class ModifiesMeta(private val metaType: MetaType):
           newNodeResolver(None)
         )
 
-  protected def updateUserMeta(userFuture: CompletableFuture[User], metaStr: String)(using
+  protected def tryUpdateUserMeta(player: Player, metaStr: String)(using
+    config: FileConfiguration
+  )(using userManager: UserManager): Option[PrefixModifiedEvent | SuffixModifiedEvent] = Try(
+    updateUserMeta(userManager.loadUser(player.getUniqueId), metaStr)
+      .orTimeout(timeoutSecs, TimeUnit.SECONDS).get
+  ).toOption
+
+  private def updateUserMeta(userFuture: CompletableFuture[User], metaStr: String)(using
     config: FileConfiguration
   )(using userManager: UserManager): CompletableFuture[PrefixModifiedEvent | SuffixModifiedEvent] =
     userFuture.handleAsync { (user, t) =>

@@ -5,7 +5,6 @@ import com.mojang.brigadier.builder.{LiteralArgumentBuilder, RequiredArgumentBui
 import com.mojang.brigadier.context.CommandContext
 import io.papermc.paper.command.brigadier.{CommandSourceStack, Commands}
 import io.papermc.paper.command.brigadier.argument.ArgumentTypes
-import java.util.concurrent.TimeUnit
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
@@ -43,14 +42,11 @@ class PrefixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Prefix):
         targetPlayer <- target.fold(context.executorAsPlayer) { p => Some(p) }.filter { _.isOnline }
           .toRight("Target is not an online player.")
         prefixStr <- Option(ctx.getArgument(getMetaTypeLiteral.toLowerCase, classOf[String]))
-          .filter { _.length > 0 }.map { s => guardFromFormatting(s, context) }
+          .filter { _.strip.length > 0 }.map { s => guardFromFormatting(s, context) }
           .toRight(s"${getMetaTypeLiteral} cannot be empty.")
       yield
         given userManager: UserManager = LuckPermsProvider.get.getUserManager
-        Try(
-          updateUserMeta(userManager.loadUser(targetPlayer.getUniqueId), prefixStr)
-            .orTimeout(timeoutSecs, TimeUnit.SECONDS).get
-        ).toOption.flatMap {
+        tryUpdateUserMeta(targetPlayer, prefixStr).flatMap {
           _ match
             case p: PrefixModifiedEvent => Some(p)
             case _                      => None

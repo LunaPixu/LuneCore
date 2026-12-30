@@ -5,10 +5,8 @@ lazy val root = (project in file("."))
     name := "LuneCore",
     organization := "net.lunapixu",
     version := "0.3.0-SNAPSHOT",
-    artifactName := { (sv: ScalaVersion, module: ModuleID, artifact: Artifact) =>
-      artifact.name + '-' + module.revision + '.' + artifact.extension
-    },
-    versionScheme := Some("early-semver")
+    versionScheme := Some("early-semver"),
+    crossPaths := false
   )
 
 libraryDependencies += "io.papermc.paper" % "paper-api" % "1.21.4-R0.1-SNAPSHOT" % Provided
