@@ -22,8 +22,12 @@ class LuneCore extends JavaPlugin:
         commands.registrar.register(baseCommand("lunecore").build)
 
         if getServer.getPluginManager.isPluginEnabled("LuckPerms") then
-          commands.registrar.register(PrefixCommand(this).createCommand.build)
-          commands.registrar.register(SuffixCommand(this).createCommand.build)
+          val prefixCommand = PrefixCommand(this)
+          val suffixCommand = SuffixCommand(this)
+          commands.registrar.register(prefixCommand.createSetCommand.build)
+          commands.registrar.register(prefixCommand.createGetCommand.build)
+          commands.registrar.register(suffixCommand.createSetCommand.build)
+          commands.registrar.register(suffixCommand.createGetCommand.build)
           getLogger.info("LuckPerms detected. LP functions enabled!")
     )
 

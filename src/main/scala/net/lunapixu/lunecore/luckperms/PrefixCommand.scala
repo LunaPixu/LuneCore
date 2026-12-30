@@ -19,7 +19,7 @@ import org.bukkit.entity.Player
 import scala.util.Try
 
 class PrefixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Prefix):
-  def createCommand: LiteralArgumentBuilder[CommandSourceStack] = Commands
+  def createSetCommand: LiteralArgumentBuilder[CommandSourceStack] = Commands
     .literal(s"set${getMetaTypeLiteral.toLowerCase}")
     .requires { _.getSender.hasPermission(s"lunecore.set${getMetaTypeLiteral.toLowerCase}") }
     .`then`(prefixSubCommand).`then`(
@@ -71,6 +71,18 @@ class PrefixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Prefix):
             plugin.getLogger.info(StringUtils.componentToPlainString(message))
           1
         }
+
+  def createGetCommand: LiteralArgumentBuilder[CommandSourceStack] = Commands.literal("getprefix")
+    .requires { _.getSender.hasPermission("lunecore.setprefix") }.executes { ctx =>
+      given config: FileConfiguration = plugin.getConfig()
+      getMeta(LuneCommandContext(ctx))
+    }.`then`(
+      Commands.argument("player", ArgumentTypes.player)
+        .requires { _.getSender.hasPermission(s"lunecore.setprefix.other") }.executes { ctx =>
+          given config: FileConfiguration = plugin.getConfig()
+          getMeta(LuneCommandContext(ctx), ArgUtils.tryGetPlayerArg(ctx))
+        }
+    )
 
   protected def makeUpdatedMetaComponent(event: PrefixModifiedEvent): Component =
     val plainText = PlainTextComponentSerializer.plainText

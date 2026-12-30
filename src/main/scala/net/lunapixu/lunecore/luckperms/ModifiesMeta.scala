@@ -1,12 +1,16 @@
 package net.lunapixu.lunecore.luckperms
 
+import com.mojang.brigadier.context.CommandContext
+import io.papermc.paper.command.brigadier.CommandSourceStack
 import java.util.concurrent.{CompletableFuture, TimeUnit}
 import net.kyori.adventure.text.event.{ClickEvent, HoverEvent}
+import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.minimessage.tag.resolver.{Placeholder, TagResolver}
 import net.kyori.adventure.text.minimessage.MiniMessage
 import net.kyori.adventure.text.Component
 import net.luckperms.api.model.user.{User, UserManager}
 import net.luckperms.api.node.types.{MetaNode, PrefixNode, SuffixNode}
+import net.luckperms.api.LuckPermsProvider
 import net.lunapixu.lunecore.luckperms.{PrefixModifiedEvent, SuffixModifiedEvent}
 import net.lunapixu.lunecore.utils.StringUtils
 import net.lunapixu.lunecore.LuneCommandContext
@@ -49,9 +53,9 @@ abstract class ModifiesMeta(private val metaType: MetaType):
       if t != null then throw t // If user cannot be found, rethrow error
       val userMetadata = user.getCachedData.getMetaData
 
-      val (metaNodes, defaultMeta) = metaType match
-        case MetaType.Prefix => (userMetadata.getPrefixes, "%s ")
-        case MetaType.Suffix => (userMetadata.getSuffixes, "%s")
+      val metaNodes = metaType match
+        case MetaType.Prefix => userMetadata.getPrefixes
+        case MetaType.Suffix => userMetadata.getSuffixes
 
       val highestWeight = metaNodes.entrySet.asScala.map { entry => (entry.getValue, entry.getKey) }
         .foldLeft(1) { (acc, p: (value: String, weight: Integer)) => acc max p.weight }
@@ -59,7 +63,7 @@ abstract class ModifiesMeta(private val metaType: MetaType):
       val metaPath = s"${metaType.toString.toLowerCase}-template"
       val rank = userMetadata.getPrimaryGroup
       val metaTemplate = Option(config.getString(s"${configPath}.${metaPath}.${rank}"))
-        .getOrElse(config.getString(s"${configPath}.${metaPath}.default", defaultMeta))
+        .getOrElse(config.getString(s"${configPath}.${metaPath}.default", getDefaultMetaTemplate))
       val formattedMeta = String.format(metaTemplate, metaStr)
       val metaNode: PrefixNode | SuffixNode = metaType.match
         case MetaType.Prefix => PrefixNode.builder.prefix(formattedMeta)
@@ -82,6 +86,10 @@ abstract class ModifiesMeta(private val metaType: MetaType):
       // Return an event to indicate the update has gone through. The child class will then fire this event for other plugins to listen on.
       event
     }
+
+  private def getDefaultMetaTemplate: String = metaType match
+    case MetaType.Prefix => "%s "
+    case MetaType.Suffix => "%s"
 
   private def buildMetaEventWrapper(
     metaNode: PrefixNode | SuffixNode,
@@ -116,3 +124,56 @@ abstract class ModifiesMeta(private val metaType: MetaType):
         .hoverEvent(HoverEvent.showText(Component.text(s"Click to copy your ${metaType.toString
             .toLowerCase} to clipboard.")))
     )
+
+  protected def getMeta(context: LuneCommandContext, target: Option[Player] = None)(using
+    config: FileConfiguration
+  ): Int =
+    val getterResult: Either[Component, (metaStr: String, formatStr: String)] =
+      for player <- target.fold(context.executorAsPlayer) { p => Some(p) }.filter { _.isOnline }
+          .toRight(Component.text("Target is not an online player.", NamedTextColor.RED))
+      yield
+        val userManager = LuckPermsProvider.get.getUserManager
+        val userMetadata = userManager.getUser(player.getUniqueId).getCachedData.getMetaData
+        val plainMeta = Option(userMetadata.getMetaValue(s"lunecore.luckperms.plain${metaType
+            .toString.toLowerCase}"))
+        val metaStr = plainMeta.getOrElse(
+          metaType match
+            case MetaType.Prefix => userMetadata.getPrefix
+            case MetaType.Suffix => userMetadata.getSuffix
+        )
+
+        val metaPath = s"${metaType.toString.toLowerCase}-template"
+        val rank = userMetadata.getPrimaryGroup
+        val formatStr = plainMeta match
+          case Some(_) => Option(config.getString(s"${configPath}.${metaPath}.${rank}")).getOrElse(
+              config.getString(s"${configPath}.${metaPath}.default", getDefaultMetaTemplate)
+            )
+          case None => getDefaultMetaTemplate
+        (metaStr, formatStr)
+
+    getterResult match
+      case Left(error) =>
+        context.sender.sendMessage(error)
+        0
+      case Right(metaStr, formatStr) =>
+        val targetName = context.isTargettingSelf(target) match
+          case true  => "Your"
+          case false => target.fold("Player's") { p =>
+              StringUtils.componentToPlainString(p.displayName) + "'s"
+            }
+        context.sender.sendMessage(buildGetMetaComponent(metaStr, formatStr, targetName))
+        1
+
+  private def buildGetMetaComponent(metaStr: String, metaFormat: String, ownerName: String)(using
+    config: FileConfiguration
+  ): Component =
+    val mainMetaText = MiniMessage.miniMessage.deserialize(
+      StringUtils.stringToMiniMessage(String.format(metaFormat.strip, metaStr)),
+      TagResolver.standard
+    ).appendNewline.append(Component.text(s"(${metaStr})", NamedTextColor.GRAY))
+    val mainMetaComp = mainMetaText.clickEvent(ClickEvent.copyToClipboard(s"\"${metaStr}\""))
+      .hoverEvent(HoverEvent.showText(Component.text(s"Click to copy the ${metaType.toString
+          .toLowerCase} to clipboard.")))
+
+    Component.text(s"${ownerName} ${metaType.toString.toLowerCase} is ", NamedTextColor.GOLD)
+      .append(mainMetaComp)

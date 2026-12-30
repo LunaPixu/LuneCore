@@ -29,6 +29,10 @@ class LuneCommandContext(private val ctx: CommandContext[CommandSourceStack]):
     case (Some(executorPlayer), Some(senderPlayer)) => senderPlayer.getUniqueId ==
         executorPlayer.getUniqueId
     case _ => false
+  // If target is None, assume caller is self-targetting and return isSelfSent. Otherwise, compare sender and target.
+  def isTargettingSelf(target: Option[Player]): Boolean = target.fold(isSelfSent) { t =>
+    t.getUniqueId == senderAsPlayer.fold(null) { _.getUniqueId }
+  }
 
   protected def getSenderName(sender: CommandSender): Component = sender match
     case p: Player => p.displayName.hoverEvent(p.asHoverEvent)

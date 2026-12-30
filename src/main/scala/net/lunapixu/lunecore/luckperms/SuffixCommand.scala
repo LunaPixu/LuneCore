@@ -19,7 +19,7 @@ import org.bukkit.entity.Player
 import scala.util.Try
 
 class SuffixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Suffix):
-  def createCommand: LiteralArgumentBuilder[CommandSourceStack] = Commands
+  def createSetCommand: LiteralArgumentBuilder[CommandSourceStack] = Commands
     .literal(s"set${getMetaTypeLiteral.toLowerCase}")
     .requires { _.getSender.hasPermission(s"lunecore.set${getMetaTypeLiteral.toLowerCase}") }
     .`then`(suffixSubCommand).`then`(
@@ -71,6 +71,18 @@ class SuffixCommand(plugin: LuneCore) extends ModifiesMeta(MetaType.Suffix):
             plugin.getLogger.info(StringUtils.componentToPlainString(message))
           1
         }
+
+  def createGetCommand: LiteralArgumentBuilder[CommandSourceStack] = Commands.literal("getsuffix")
+    .requires { _.getSender.hasPermission("lunecore.setsuffix") }.executes { ctx =>
+      given config: FileConfiguration = plugin.getConfig()
+      getMeta(LuneCommandContext(ctx))
+    }.`then`(
+      Commands.argument("player", ArgumentTypes.player)
+        .requires { _.getSender.hasPermission(s"lunecore.setsuffix.other") }.executes { ctx =>
+          given config: FileConfiguration = plugin.getConfig()
+          getMeta(LuneCommandContext(ctx), ArgUtils.tryGetPlayerArg(ctx))
+        }
+    )
 
   protected def makeUpdatedMetaComponent(event: SuffixModifiedEvent): Component =
     val plainText = PlainTextComponentSerializer.plainText
