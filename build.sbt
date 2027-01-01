@@ -4,7 +4,7 @@ lazy val root = (project in file("."))
   .settings(
     name := "LuneCore",
     organization := "net.lunapixu",
-    version := "0.3.0-SNAPSHOT",
+    version := "0.3.0",
     versionScheme := Some("early-semver"),
     crossPaths := false
   )
